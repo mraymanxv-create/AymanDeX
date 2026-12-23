@@ -12,6 +12,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Clean invisible characters
+        run: python3 -c "import pathlib; [p.write_text(p.read_text('utf-8').replace('\u200b','').replace('\u200c','').replace('\u200d','').replace('\ufeff',''), 'utf-8') for p in pathlib.Path('app/src').rglob('*.java')]"
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
