@@ -38,6 +38,8 @@ import java.util.List;
 public static volatile boolean isRunning = false;
 private static final int PORT = 8080;
 private static final String CHANNEL_ID = "aymandex_stream";
+private static final String Q = String.valueOf((char) 34);
+private static final String CRLF = String.valueOf((char) 13) + String.valueOf((char) 10);
 ​private MediaProjection projection;
 private VirtualDisplay virtualDisplay;
 private ImageReader imageReader;
@@ -78,7 +80,7 @@ Notification.Builder nb = Build.VERSION.SDK_INT >= 26
 ? new Notification.Builder(this, CHANNEL_ID)
 : new Notification.Builder(this);
 Notification n = nb.setContentTitle("AymanDeX")
-.setContentText("البث شغال على المنفذ " + PORT)
+.setContentText("Stream running on port " + PORT)
 .setSmallIcon(android.R.drawable.stat_sys_upload)
 .build();
 if (Build.VERSION.SDK_INT >= 29) {
@@ -243,14 +245,27 @@ sendBytes(out, "404 Not Found", "text/plain", "not found".getBytes(StandardChars
 }
 }
 ​private void sendBytes(OutputStream out, String status, String type, byte[] data) throws Exception {
-String header = "HTTP/1.1 " + status + "\r\n" +
-"Content-Type: " + type + "\r\n" +
-"Content-Length: " + data.length + "\r\n" +
-"Cache-Control: no-store, no-cache, must-revalidate\r\n" +
-"Connection: close\r\n\r\n";
+String header = "HTTP/1.1 " + status + CRLF +
+"Content-Type: " + type + CRLF +
+"Content-Length: " + data.length + CRLF +
+"Cache-Control: no-store, no-cache, must-revalidate" + CRLF +
+"Connection: close" + CRLF + CRLF;
 out.write(header.getBytes(StandardCharsets.US_ASCII));
 out.write(data);
 out.flush();
+}
+​private String cleanJson(String s) {
+if (s == null) return "";
+StringBuilder out = new StringBuilder();
+for (int i = 0; i < s.length(); i++) {
+char c = s.charAt(i);
+if (c == 34 || c == 92 || c < 32) {
+out.append(' ');
+} else {
+out.append(c);
+}
+}
+return out.toString();
 }
 ​private String buildAppsJson() {
 PackageManager pm = getPackageManager();
@@ -260,90 +275,77 @@ List<ResolveInfo> list = pm.queryIntentActivities(i, 0);
 StringBuilder sb = new StringBuilder("[");
 boolean first = true;
 for (ResolveInfo ri : list) {
-String label = ri.loadLabel(pm).toString()
-.replace("\", "\\").replace(""", "\"").replace("\n", " ");
-String pkg = ri.activityInfo.packageName;
+String label = cleanJson(ri.loadLabel(pm).toString());
+String pkg = cleanJson(ri.activityInfo.packageName);
 if (!first) sb.append(",");
 first = false;
-sb.append("{"name":"").append(label).append("","pkg":"").append(pkg).append(""}");
+sb.append("{").append(Q).append("name").append(Q).append(":").append(Q).append(label).append(Q)
+.append(",").append(Q).append("pkg").append(Q).append(":").append(Q).append(pkg).append(Q).append("}");
 }
 sb.append("]");
 return sb.toString();
 }
 ​private String buildHtml() {
-return "<!DOCTYPE html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>"
-+ "<title>AymanDeX</title>"
-+ "<style>"
-+ "*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Arial,sans-serif}"
-+ "body{background:#0B192C;color:#E2E8F0;height:100vh;overflow:hidden;display:flex;flex-direction:column}"
-+ "#desk{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;"
-+ "background:radial-gradient(circle at top,#1E3E62,#0B192C 70%)}"
-+ "#screen{max-width:98%;max-height:96%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.6);"
-+ "cursor:crosshair;background:#000;user-select:none;-webkit-user-drag:none}"
-+ "#drawer{display:none;position:absolute;bottom:10px;right:12px;width:360px;max-height:72vh;"
-+ "background:#10253F;border:1px solid #2A4C73;border-radius:14px;padding:12px;overflow:auto;"
-+ "box-shadow:0 12px 32px rgba(0,0,0,.65);z-index:20}"
-+ "#drawer input{width:100%;padding:8px 10px;margin-bottom:10px;border-radius:8px;border:1px solid #2A4C73;"
-+ "background:#0B192C;color:#fff}"
-+ ".apps{display:flex;flex-wrap:wrap;gap:6px}"
-+ ".app{width:31%;padding:8px 4px;background:#183558;border-radius:8px;text-align:center;"
-+ "font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}"
-+ ".app:hover{background:#0EA5E9;color:#fff}"
-+ "#bar{height:48px;background:#081220;border-top:1px solid #1E3E62;display:flex;"
-+ "align-items:center;padding:0 12px;gap:8px}"
-+ "button,select{background:#183558;color:#E2E8F0;border:1px solid #2A4C73;border-radius:8px;"
-+ "padding:6px 12px;cursor:pointer;font-size:13px}"
-+ "button:hover{background:#0EA5E9;color:#fff}"
-+ ".spacer{flex:1}"
-+ "#clock{font-size:13px;color:#94A3B8;direction:ltr}"
-+ "</style></head><body>"
-+ "<div id='desk'>"
-+ "<img id='screen' draggable='false' alt='AymanDeX'/>"
-+ "<div id='drawer'><input id='search' placeholder='ابحث عن تطبيق...'><div class='apps' id='apps'></div></div>"
-+ "</div>"
-+ "<div id='bar'>"
-+ "<button id='btnApps'>التطبيقات</button>"
-+ "<button onclick="send('/nav?k=back')">رجوع</button>"
-+ "<button onclick="send('/nav?k=home')">الرئيسية</button>"
-+ "<button onclick="send('/nav?k=recents')">الحديثة</button>"
-+ "<select id='q'><option value='40'>سريع (40%)</option><option value='60' selected>متوازن (60%)</option><option value='85'>عالي (85%)</option></select>"
-+ "<button id='btnFs'>ملء الشاشة</button>"
-+ "<div class='spacer'></div>"
-+ "<div id='clock'>--:--</div>"
-+ "</div>"
-+ "<script>"
-+ "var img=document.getElementById('screen'),q=document.getElementById('q');"
-+ "var drawer=document.getElementById('drawer'),appsEl=document.getElementById('apps'),allApps=[];"
-+ "function send(u){var x=new XMLHttpRequest();x.open('GET',u,true);x.send();}"
-+ "var busy=false;"
-+ "function next(){if(busy)return;busy=true;var n=new Image();"
-+ "n.onload=function(){img.src=n.src;busy=false;setTimeout(next,45);};"
-+ "n.onerror=function(){busy=false;setTimeout(next,250);};"
-+ "n.src='/frame?q='+q.value+'&t='+Date.now();}"
-+ "next();"
-+ "var sx=0,sy=0,st=0,down=false;"
-+ "function pos(e){var r=img.getBoundingClientRect();"
-+ "return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}"
-+ "img.onmousedown=function(e){var p=pos(e);sx=p.x;sy=p.y;st=Date.now();down=true;};"
-+ "window.onmouseup=function(e){if(!down)return;down=false;var p=pos(e);"
-+ "var dx=Math.abs(p.x-sx),dy=Math.abs(p.y-sy);"
-+ "if(dx<0.02&&dy<0.02){send('/tap?x='+p.x.toFixed(4)+'&y='+p.y.toFixed(4));}"
-+ "else{send('/swipe?x1='+sx.toFixed(4)+'&y1='+sy.toFixed(4)+'&x2='+p.x.toFixed(4)+'&y2='+p.y.toFixed(4)+'&d='+Math.max(100,Date.now()-st));}};"
-+ "function renderApps(f){appsEl.innerHTML='';f=f.toLowerCase();"
-+ "for(var i=0;i<allApps.length;i++){var a=allApps[i];if(f&&a.name.toLowerCase().indexOf(f)=-1)continue;"
-+ "var d=document.createElement('div');d.className='app';d.textContent=a.name;d.title=a.name;"
-+ "(function(pkg){d.onclick=function(){send('/launch?pkg='+encodeURIComponent(pkg));drawer.style.display='none';};})(a.pkg);"
-+ "appsEl.appendChild(d);}}"
-+ "document.getElementById('btnApps').onclick=function(){"
-+ "var open=drawer.style.display='block';drawer.style.display=open?'none':'block';"
-+ "if(!open&&!allApps.length){var x=new XMLHttpRequest();x.open('GET','/apps',true);"
-+ "x.onload=function(){try{allApps=JSON.parse(x.responseText);renderApps('');}catch(e){}};x.send();}};"
-+ "document.getElementById('search').oninput=function(){renderApps(this.value);};"
-+ "document.getElementById('btnFs').onclick=function(){var e=document.documentElement;"
-+ "if(e.requestFullscreen)e.requestFullscreen();else if(e.webkitRequestFullscreen)e.webkitRequestFullscreen();};"
-+ "function tick(){var d=new Date();document.getElementById('clock').textContent="
-+ "('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}tick();setInterval(tick,10000);"
-+ "</script></body></html>";
+StringBuilder h = new StringBuilder();
+h.append("<!DOCTYPE html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>");
+h.append("<title>AymanDeX</title><style>");
+h.append("*{box-sizing:border-box;margin:0;padding:0;font-family:Segoe UI,Arial,sans-serif}");
+h.append("body{background:#0B192C;color:#E2E8F0;height:100vh;overflow:hidden;display:flex;flex-direction:column}");
+h.append("#desk{flex:1;display:flex;align-items:center;justify-content:center;position:relative;overflow:hidden;background:radial-gradient(circle at top,#1E3E62,#0B192C 70%)}");
+h.append("#screen{max-width:98%;max-height:96%;border-radius:10px;box-shadow:0 10px 40px rgba(0,0,0,.6);cursor:crosshair;background:#000;user-select:none;-webkit-user-drag:none}");
+h.append("#drawer{display:none;position:absolute;bottom:10px;right:12px;width:360px;max-height:72vh;background:#10253F;border:1px solid #2A4C73;border-radius:14px;padding:12px;overflow:auto;box-shadow:0 12px 32px rgba(0,0,0,.65);z-index:20}");
+h.append("#drawer input{width:100%;padding:8px 10px;margin-bottom:10px;border-radius:8px;border:1px solid #2A4C73;background:#0B192C;color:#fff}");
+h.append(".apps{display:flex;flex-wrap:wrap;gap:6px}");
+h.append(".app{width:31%;padding:8px 4px;background:#183558;border-radius:8px;text-align:center;font-size:12px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}");
+h.append(".app:hover{background:#0EA5E9;color:#fff}");
+h.append("#bar{height:48px;background:#081220;border-top:1px solid #1E3E62;display:flex;align-items:center;padding:0 12px;gap:8px}");
+h.append("button,select{background:#183558;color:#E2E8F0;border:1px solid #2A4C73;border-radius:8px;padding:6px 12px;cursor:pointer;font-size:13px}");
+h.append("button:hover{background:#0EA5E9;color:#fff}");
+h.append(".spacer{flex:1}#clock{font-size:13px;color:#94A3B8;direction:ltr}");
+h.append("</style></head><body>");
+h.append("<div id='desk'><img id='screen' draggable='false' alt='AymanDeX'/>");
+h.append("<div id='drawer'><input id='search' placeholder='ابحث عن تطبيق...'><div class='apps' id='apps'></div></div></div>");
+h.append("<div id='bar'>");
+h.append("<button id='btnApps'>التطبيقات</button>");
+h.append("<button id='btnBack'>رجوع</button>");
+h.append("<button id='btnHome'>الرئيسية</button>");
+h.append("<button id='btnRec'>الحديثة</button>");
+h.append("<select id='q'><option value='40'>سريع (40%)</option><option value='60' selected>متوازن (60%)</option><option value='85'>عالي (85%)</option></select>");
+h.append("<button id='btnFs'>ملء الشاشة</button>");
+h.append("<div class='spacer'></div><div id='clock'>--:--</div></div>");
+h.append("<script>");
+h.append("var img=document.getElementById('screen'),q=document.getElementById('q');");
+h.append("var drawer=document.getElementById('drawer'),appsEl=document.getElementById('apps'),allApps=[];");
+h.append("function send(u){var x=new XMLHttpRequest();x.open('GET',u,true);x.send();}");
+h.append("document.getElementById('btnBack').onclick=function(){send('/nav?k=back');};");
+h.append("document.getElementById('btnHome').onclick=function(){send('/nav?k=home');};");
+h.append("document.getElementById('btnRec').onclick=function(){send('/nav?k=recents');};");
+h.append("var busy=false;");
+h.append("function next(){if(busy)return;busy=true;var n=new Image();");
+h.append("n.onload=function(){img.src=n.src;busy=false;setTimeout(next,45);};");
+h.append("n.onerror=function(){busy=false;setTimeout(next,250);};");
+h.append("n.src='/frame?q='+q.value+'&t='+Date.now();}next();");
+h.append("var sx=0,sy=0,st=0,down=false;");
+h.append("function pos(e){var r=img.getBoundingClientRect();return {x:(e.clientX-r.left)/r.width,y:(e.clientY-r.top)/r.height};}");
+h.append("img.onmousedown=function(e){var p=pos(e);sx=p.x;sy=p.y;st=Date.now();down=true;};");
+h.append("window.onmouseup=function(e){if(!down)return;down=false;var p=pos(e);");
+h.append("var dx=Math.abs(p.x-sx),dy=Math.abs(p.y-sy);");
+h.append("if(dx<0.02&&dy<0.02){send('/tap?x='+p.x.toFixed(4)+'&y='+p.y.toFixed(4));}");
+h.append("else{send('/swipe?x1='+sx.toFixed(4)+'&y1='+sy.toFixed(4)+'&x2='+p.x.toFixed(4)+'&y2='+p.y.toFixed(4)+'&d='+Math.max(100,Date.now()-st));}};");
+h.append("function renderApps(f){appsEl.innerHTML='';f=f.toLowerCase();");
+h.append("for(var i=0;i<allApps.length;i++){var a=allApps[i];if(f&&a.name.toLowerCase().indexOf(f)=-1)continue;");
+h.append("var d=document.createElement('div');d.className='app';d.textContent=a.name;d.title=a.name;");
+h.append("(function(pkg){d.onclick=function(){send('/launch?pkg='+encodeURIComponent(pkg));drawer.style.display='none';};})(a.pkg);");
+h.append("appsEl.appendChild(d);}}");
+h.append("document.getElementById('btnApps').onclick=function(){var open=drawer.style.display='block';drawer.style.display=open?'none':'block';");
+h.append("if(!open&&!allApps.length){var x=new XMLHttpRequest();x.open('GET','/apps',true);");
+h.append("x.onload=function(){try{allApps=JSON.parse(x.responseText);renderApps('');}catch(e){}};x.send();}};");
+h.append("document.getElementById('search').oninput=function(){renderApps(this.value);};");
+h.append("document.getElementById('btnFs').onclick=function(){var e=document.documentElement;");
+h.append("if(e.requestFullscreen)e.requestFullscreen();else if(e.webkitRequestFullscreen)e.webkitRequestFullscreen();};");
+h.append("function tick(){var d=new Date();document.getElementById('clock').textContent=('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);}tick();setInterval(tick,10000);");
+h.append("</script></body></html>");
+return h.toString();
 }
 ​private void stopEverything() {
 isRunning = false;
